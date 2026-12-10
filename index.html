@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Should I Build This? Rate your startup idea</title>
+  <meta name="description" content="Answer 16 quick questions about your startup idea and get a 0–100 rating, a verdict, and concrete next steps.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💡</text></svg>">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="logo" href="./" id="home-link"><span aria-hidden="true">💡</span> Should I Build This?</a>
+  </header>
+
+  <main id="main">
+    <!-- Landing -->
+    <section id="intro" class="view" aria-labelledby="intro-title">
+      <div class="hero">
+        <h1 id="intro-title">Is your startup idea worth building?</h1>
+        <p class="lead">Answer 16 quick questions about the problem, market, competition and you.
+          Get a score out of 100, an honest verdict, and the next steps that matter most.</p>
+        <button type="button" class="btn btn-primary btn-lg" id="start-btn">Rate my idea</button>
+        <p class="muted small">Takes about 3 minutes. Your answers stay in your browser.</p>
+      </div>
+
+      <ul class="how-it-works" aria-label="What we look at">
+        <li><strong>Problem</strong><span>Is it painful and frequent?</span></li>
+        <li><strong>Market</strong><span>Who's the customer, and why now?</span></li>
+        <li><strong>Solution</strong><span>Is it clearly better, with evidence?</span></li>
+        <li><strong>Competition</strong><span>Is there a gap you can defend?</span></li>
+        <li><strong>Business model</strong><span>Who pays, and how will you reach them?</span></li>
+        <li><strong>Founder fit</strong><span>Are you the one to build it?</span></li>
+        <li><strong>Feasibility</strong><span>How fast can you ship v1?</span></li>
+      </ul>
+
+      <section id="history" class="card history" aria-labelledby="history-title" hidden>
+        <div class="history-head">
+          <h2 id="history-title">Your past ratings</h2>
+          <button type="button" class="btn btn-link" id="clear-history-btn">Clear</button>
+        </div>
+        <ul id="history-list"></ul>
+      </section>
+    </section>
+
+    <!-- Questionnaire -->
+    <section id="wizard" class="view" aria-label="Questionnaire" hidden>
+      <div class="progress" aria-hidden="true"><div class="progress-bar" id="progress-bar"></div></div>
+      <p class="muted small" id="progress-label" aria-live="polite"></p>
+
+      <form id="step-form" class="card" novalidate>
+        <div id="step-body"></div>
+        <p class="error" id="step-error" role="alert"></p>
+        <div class="step-nav">
+          <button type="button" class="btn btn-ghost" id="back-btn">Back</button>
+          <button type="submit" class="btn btn-primary" id="next-btn">Next</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="view" aria-labelledby="result-name" hidden>
+      <p class="notice" id="shared-notice" hidden>Someone shared this rating with you.
+        <button type="button" class="btn btn-link" id="shared-start-btn">Rate your own idea</button></p>
+
+      <div class="card result-hero">
+        <div class="score-ring" id="score-ring">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+            <circle class="ring-fill" id="ring-fill" cx="60" cy="60" r="52"></circle>
+          </svg>
+          <div class="score-text"><span id="score-value">0</span><small>/100</small></div>
+        </div>
+        <div class="result-summary">
+          <h1 id="result-name"></h1>
+          <p class="muted" id="result-pitch"></p>
+          <p class="verdict" id="verdict-label"></p>
+          <p id="verdict-summary"></p>
+          <p class="cap-note" id="cap-note" hidden></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Score breakdown</h2>
+        <ul class="breakdown" id="breakdown"></ul>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Strengths</h2>
+          <ul class="list list-good" id="strengths"></ul>
+        </div>
+        <div class="card">
+          <h2>Risks</h2>
+          <ul class="list list-risk" id="risks"></ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>What to do next</h2>
+        <ol class="steps" id="next-steps"></ol>
+      </div>
+
+      <div class="result-actions">
+        <button type="button" class="btn btn-primary" id="share-btn">Copy share link</button>
+        <button type="button" class="btn btn-ghost" id="edit-btn">Edit answers</button>
+        <button type="button" class="btn btn-ghost" id="print-btn">Print / save PDF</button>
+        <button type="button" class="btn btn-ghost" id="restart-btn">Rate another idea</button>
+      </div>
+      <p class="muted small center" id="share-status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p class="muted small">This rating is a thinking tool, not a prediction. The best test of an idea is real customers.</p>
+  </footer>
+
+  <noscript><p class="center">Please enable JavaScript to rate your idea.</p></noscript>
+
+  <script src="js/questions.js"></script>
+  <script src="js/scoring.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
