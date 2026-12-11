@@ -1,58 +1,66 @@
 # Should I Build This?
 
-A small website that rates startup ideas. You answer 16 multiple-choice questions and get:
+A website that rates startup ideas. Founders answer 28 questions and get a score out of 100, a verdict,
+and a full analysis report.
 
-- a **score out of 100** and a **verdict**: *Build it*, *Promising: validate first*, *Risky: needs work* or *Rethink it*
-- a **breakdown** across 7 categories
-- your **strengths** and **risks**
-- the **3 next steps** that matter most for your weakest areas
-
-It's plain HTML, CSS and JavaScript, with no backend, no build step and no API keys. Answers stay in the
-browser: past ratings are saved in `localStorage`, and share links keep everything in the URL.
+Built with **Vite + React + TypeScript**. There's no backend: reports are saved in the browser, and share
+links carry the whole report in the URL.
 
 ## Run it
 
-Open `index.html` in a browser, or serve the folder:
-
 ```bash
-npm start
+npm install
+npm run dev        # http://localhost:5173
 ```
 
-## Test
-
 ```bash
-npm test
+npm test           # scoring engine tests
+npm run build      # type-check and build to dist/
 ```
 
-## How the scoring works
+## How scoring works
 
-| Category       | Weight | What it asks |
-|----------------|-------:|--------------|
-| Problem        | 20% | How painful and frequent the problem is, and what people do today |
-| Market         | 15% | How specific the customer is, how big the market is, why now |
-| Solution       | 15% | How much better it is, and the evidence that people want it |
-| Competition    | 10% | The competitive landscape and your moat |
-| Business model | 15% | Who pays, and how you'll reach your first 100 customers |
-| Founder fit    | 15% | How well you know the problem, and whether you can build it |
-| Feasibility    | 10% | Time to a first version, and regulatory or technical risk |
+9 criteria, weighted from investor frameworks (mainly the angel-investor **Scorecard method**, plus YC,
+Sequoia, The Mom Test, the Sean Ellis PMF test and 7 Powers), re-balanced for pre-launch ideas:
 
-Each answer is worth 0–4 points. A category's score is the share of points earned, and the total is
-the weighted average of the categories. Some answers are **critical red flags** (a mild problem, a
-solution that's "about the same" as what exists, or no one who'll pay). Any of them caps the total
-at 64, so one fatal flaw can't hide behind good answers elsewhere.
+| Criterion | Weight | Criterion | Weight |
+|---|---:|---|---:|
+| Problem severity | 15% | Business model | 10% |
+| Market opportunity | 15% | Go-to-market | 10% |
+| Validation & traction | 15% | Competition & moat | 5% |
+| Founder & team fit | 15% | Feasibility & risk | 5% |
+| Solution & differentiation | 10% | | |
+
+1. Each answer is worth 0–4 points. A criterion's score is its points scaled to 0–100.
+2. The overall score is the weighted sum of the 9 criteria.
+3. **Red flags cap the score** (e.g. nobody would pay → max 54).
+4. **"Must build" (85+) needs gates**: every criterion ≥ 60, Validation ≥ 75, confidence ≥ 70%. Otherwise it shows 84.
+5. A separate **confidence score** weights each section by its evidence: assumption 0.2, desk research 0.4,
+   interviews 0.6, usage data 0.8, revenue 1.0.
+
+| Score | Verdict |
+|---|---|
+| 85–100 | Must build |
+| 70–84 | Build with a validation sprint |
+| 55–69 | Promising, but unproven |
+| 40–54 | Needs major rework |
+| 0–39 | Don't build as is |
+
+The report adds a score breakdown, scorecard table, points-missed chart, evidence breakdown, risk map,
+market size (TAM/SAM/SOM), unit economics (LTV, CAC, LTV : CAC, payback), SWOT, a 30/60/90-day
+validation plan and a path to 85.
 
 ## Project layout
 
 ```
-index.html          page structure (landing, questionnaire, results)
-css/styles.css      styles (light/dark mode, mobile, print)
-js/questions.js     the rubric: questions, options, weights, verdicts (edit this to tune scoring)
-js/scoring.js       pure scoring logic, shared by the browser and the tests
-js/app.js           UI, history and share links
-tests/              Node tests for the scoring
+src/scoring/rubric.ts    criteria, questions, weights, bands, gates: edit this to tune scoring
+src/scoring/engine.ts    pure scoring logic: Submission in, Report out
+src/scoring/sample.ts    the ShiftSwap sample idea
+src/lib/                 share links, local storage, hash routing, formatting
+src/components/          landing, questionnaire, methodology, report
 ```
 
 ## Deploy
 
-Because it's a static site, you can host it on GitHub Pages: go to **Settings → Pages**, choose
-"Deploy from a branch", and pick the branch and `/ (root)` folder.
+`.github/workflows/deploy.yml` tests, builds and deploys to GitHub Pages on every push to `main`.
+One-time setup: **Settings → Pages → Source: GitHub Actions**.
