@@ -1,5 +1,5 @@
-import { ALL_QUESTIONS, BANDS, CRITERIA, EVIDENCE_LEVELS } from "./rubric";
-import { bandFor, computeEconomics, computeMarket, evaluate } from "./engine";
+import { ALL_QUESTIONS, BANDS, CRITERIA, EVIDENCE_LEVELS, WHY_WE_ASK } from "./rubric";
+import { bandFor, computeEconomics, computeMarket, evaluate, gutCheck, liveEstimate } from "./engine";
 import { SAMPLE_SUBMISSION } from "./sample";
 import { decodeSubmission, encodeSubmission } from "../lib/share";
 import type { EvidenceId, Submission } from "./types";
@@ -146,5 +146,60 @@ describe("share links", () => {
     expect(sub.evidence).toEqual({});
     expect(sub.inputs).toEqual({});
     expect(EVIDENCE_LEVELS).toHaveLength(5);
+  });
+});
+
+describe("why we ask", () => {
+  it("keeps every question to 5 options or fewer (keys A–E)", () => {
+    for (const q of ALL_QUESTIONS) expect(q.options.length, q.id).toBeLessThanOrEqual(5);
+  });
+
+  it("has a reason for every question", () => {
+    for (const q of ALL_QUESTIONS) expect(WHY_WE_ASK[q.id], q.id).toBeTruthy();
+    expect(Object.keys(WHY_WE_ASK).length).toBe(ALL_QUESTIONS.length);
+  });
+});
+
+describe("live estimate", () => {
+  it("is empty before any answer", () => {
+    expect(liveEstimate({}).score).toBeNull();
+  });
+
+  it("matches the final score once everything is answered (no cap or gate)", () => {
+    const est = liveEstimate(SAMPLE_SUBMISSION.answers);
+    expect(est.coveredWeight).toBe(100);
+    expect(est.answered).toBe(28);
+    expect(est.score).toBe(evaluate(SAMPLE_SUBMISSION).total);
+  });
+
+  it("scores only the criteria started", () => {
+    // Problem: best answers on all three questions
+    const est = liveEstimate({ pain: 3, frequency: 3, workaround: 3 });
+    expect(est.coveredWeight).toBe(15);
+    expect(est.score).toBeGreaterThan(80);
+  });
+
+  it("applies red-flag caps", () => {
+    const capOption = CRITERIA[0]!.questions[0]!.options.findIndex((o) => o.cap);
+    const answers: Record<string, number> = { ...SAMPLE_SUBMISSION.answers, pain: capOption };
+    const est = liveEstimate(answers);
+    expect(est.score).toBeLessThanOrEqual(54);
+  });
+});
+
+describe("gut check", () => {
+  it("scores the default picks at 75", () => {
+    const r = gutCheck([2, 2, 3]);
+    expect(r.score).toBe(75);
+    expect(r.band.id).toBe("sprint");
+  });
+
+  it("caps a mild problem or unclear payer at 54", () => {
+    expect(gutCheck([0, 4, 3]).score).toBeLessThanOrEqual(54);
+    expect(gutCheck([3, 4, 0]).capped).toBe(true);
+  });
+
+  it("gives 100 for the strongest answers", () => {
+    expect(gutCheck([3, 4, 3]).score).toBe(100);
   });
 });

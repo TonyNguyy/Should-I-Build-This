@@ -1,4 +1,4 @@
-# Should I Build This?
+# Should I Build It?
 
 A website that rates startup ideas. Founders answer 28 questions and get a score out of 100, a verdict,
 and a full analysis report.
@@ -37,6 +37,13 @@ Sequoia, The Mom Test, the Sean Ellis PMF test and 7 Powers), re-balanced for pr
 4. **"Must build" (85+) needs gates**: every criterion ≥ 60, Validation ≥ 75, confidence ≥ 70%. Otherwise it shows 84.
 5. A separate **confidence score** weights each section by its evidence: assumption 0.2, desk research 0.4,
    interviews 0.6, usage data 0.8, revenue 1.0.
+
+There is no AI in the loop: scoring is a fixed formula that runs in the browser. Only the multiple-choice
+answers are scored. The idea's name and pitch just label the report, and the optional numbers (customers,
+price, margin, churn, CAC) feed the market and unit-economics sections, not the score.
+
+While answering, a **live estimate** scores the questions answered so far (weights re-balanced over the
+sections started, red-flag caps applied). Every question has a "Why we ask" note, and A–E keys answer it.
 
 | Score | Verdict |
 |---|---|

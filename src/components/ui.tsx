@@ -20,12 +20,14 @@ export function Logo() {
   );
 }
 
-export function Header({ children }: { children?: React.ReactNode }) {
+export const APP_NAME = "Should I Build It?";
+
+export function Header({ children, dark = false }: { children?: React.ReactNode; dark?: boolean }) {
   return (
-    <header className="site-header">
+    <header className={dark ? "site-header dark" : "site-header"}>
       <nav className="container" aria-label="Main">
         <a className="logo" href={href({ name: "home" })}>
-          <Logo /> Should I Build This?
+          <Logo /> {APP_NAME}
         </a>
         <div className="nav-links">
           {children ?? (
@@ -44,7 +46,8 @@ export function Header({ children }: { children?: React.ReactNode }) {
 export function Footer() {
   return (
     <footer className="site-footer">
-      The score is a structured thinking tool, not a prediction. The best test of an idea is real customers.
+      <span>© {APP_NAME}</span>
+      <span>The score is a structured thinking tool, not a prediction. The best test of an idea is real customers.</span>
     </footer>
   );
 }

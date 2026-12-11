@@ -548,3 +548,35 @@ export const MARGIN_FROM_ANSWER = [0.2, 0.45, 0.7, 0.85] as const;
 export const ALL_QUESTIONS = CRITERIA.flatMap((c) =>
   c.questions.map((q) => ({ ...q, criterionId: c.id }))
 );
+
+/** One-line reason shown under "Why we ask" for each question. */
+export const WHY_WE_ASK: Record<string, string> = {
+  pain: "People only change how they work for problems that hurt. Mild annoyances rarely turn into sales.",
+  frequency: "A problem people hit every day or week builds habit and keeps them coming back.",
+  workaround: "If people already spend time or money on a workaround, the demand is proven and you know what to beat.",
+  customer: "Ideas aimed at \"everyone\" usually reach no one. A specific first customer makes every other decision easier.",
+  size: "The market has to be big enough to support a business once you win your share of it.",
+  timing: "A recent change in technology, rules or behaviour is often what lets a new company win now.",
+  growth: "Growing spending lifts every company in the space. Shrinking budgets mean fighting for scraps.",
+  interviews: "Five or more conversations is the usual minimum to spot a pattern rather than one opinion (Lean Startup customer discovery).",
+  signal: "Actions beat compliments. An email, a deposit or a payment is much stronger proof than someone saying they would use it.",
+  topthree: "If it isn't one of someone's top three problems, they rarely change how they work to fix it.",
+  pay: "Unprompted questions about price or launch dates are the earliest sign that people will pay.",
+  insight: "Founders who lived the problem spot details and shortcuts that outsiders miss.",
+  build: "Being able to build the first version yourself makes testing faster and cheaper.",
+  commitment: "Investors and customers back founders who are fully in. Part-time projects move slowly.",
+  coverage: "Early teams need someone who can build, someone who can sell, and someone who knows the industry.",
+  better: "People switch for something clearly better, often ten times better, not slightly better.",
+  switching: "Every step between interest and use loses customers. Easy starts mean faster growth.",
+  timetovalue: "Users who see value in minutes stay. Ones who wait weeks often give up first.",
+  payer: "A clear payer with a budget is the difference between a product and a hobby.",
+  pricing: "Prices tested with real buyers are far more reliable than guesses or copying competitors.",
+  margin: "Healthy gross margins leave money to spend on growth and support.",
+  channel: "A specific way to reach your first 100 customers matters more than a big plan for a million.",
+  cycle: "Long sales cycles burn cash and slow learning, especially before you have funding.",
+  tested: "A channel that has already brought in sign-ups or sales takes a big guess out of the plan.",
+  landscape: "A crowded market isn't fatal, but you need a clear gap the big players ignore.",
+  moat: "If a competitor can copy you in a month, early success just invites them in.",
+  mvp: "The sooner people can try a version, the sooner you learn whether the idea works.",
+  regulatory: "Legal or technical blockers can stop an idea no matter how good the demand is.",
+};

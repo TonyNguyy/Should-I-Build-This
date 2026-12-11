@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { CRITERIA, EVIDENCE_LEVELS } from "../scoring/rubric";
+import { CRITERIA, EVIDENCE_LEVELS, MAX_OPTION_SCORE, WHY_WE_ASK } from "../scoring/rubric";
+import { bandFor, computeConfidence, evaluate, liveEstimate } from "../scoring/engine";
 import type { Criterion, CriterionId, NumericInputs, Submission } from "../scoring/types";
 import { loadDraft, saveDraft, saveReport } from "../lib/storage";
 import { href, navigate } from "../lib/router";
-import { Header } from "./ui";
+import { BAND_COLOR, BandIcon, Header } from "./ui";
+import { prefersReducedMotion } from "../lib/motion";
 
 const EMPTY: Submission = { name: "", pitch: "", answers: {}, evidence: {}, inputs: {} };
 const STEP_COUNT = CRITERIA.length + 1;
@@ -121,29 +123,70 @@ export function Questionnaire() {
 
   const criterion = step > 0 ? CRITERIA[step - 1]! : null;
   const isLast = step === STEP_COUNT - 1;
+  const stepAnswered = criterion ? criterion.questions.filter((q) => Number.isInteger(sub.answers[q.id])).length : sub.name.trim() ? 1 : 0;
+  const stepTotal = criterion ? criterion.questions.length : 1;
+
+  // Keyboard shortcuts: A–E (or 1–5) answer the focused question, or the first unanswered one.
+  useEffect(() => {
+    if (!criterion) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "TEXTAREA" || (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "radio"))) return;
+      const k = e.key.toLowerCase();
+      const idx = "abcde".indexOf(k) >= 0 ? "abcde".indexOf(k) : "12345".indexOf(k);
+      if (idx < 0 || k === "") return;
+      const focusedQ = t?.closest<HTMLElement>("[data-question]")?.dataset.question;
+      const q = criterion.questions.find((x) => x.id === focusedQ)
+        ?? criterion.questions.find((x) => !Number.isInteger(sub.answers[x.id]));
+      if (!q || idx >= q.options.length) return;
+      e.preventDefault();
+      setAnswer(q.id, idx);
+      // Move on to the next question (or the evidence picker) so the next key answers it.
+      const qi = criterion.questions.indexOf(q);
+      const nextQ = criterion.questions[qi + 1];
+      const target = nextQ
+        ? document.querySelector<HTMLInputElement>(`input[name="${nextQ.id}"]:checked`) ?? document.querySelector<HTMLInputElement>(`input[name="${nextQ.id}"]`)
+        : document.querySelector<HTMLInputElement>('input[name="evidence"]:checked') ?? document.querySelector<HTMLInputElement>('input[name="evidence"]');
+      target?.focus({ preventScroll: true });
+      target?.closest("fieldset")?.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [criterion, sub.answers]);
 
   return (
     <>
       <Header>
-        <span className="small subtle">{sub.name ? <>Rating: <strong style={{ color: "var(--ink)" }}>{sub.name}</strong> · </> : null}Saved automatically</span>
+        <span className="small subtle save-note">
+          {sub.name ? <>Rating <strong style={{ color: "var(--ink)" }}>{sub.name}</strong> · </> : null}
+          <SavedIcon /> Saved in this browser
+        </span>
         <a className="btn btn-ghost" href={href({ name: "home" })}>Save &amp; exit</a>
       </Header>
-      <div className="progress-track" aria-hidden="true">
-        <div className="progress-fill" style={{ width: `${((step + 1) / STEP_COUNT) * 100}%` }} />
+      <div className="container wide">
+        <div className="segments-progress" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={STEP_COUNT} aria-valuenow={step + 1} aria-valuetext={`Step ${step + 1} of ${STEP_COUNT}`}>
+          {Array.from({ length: STEP_COUNT }, (_, i) => (
+            <span key={i}>
+              <span style={{ width: i < step ? "100%" : i === step ? `${Math.max(stepAnswered / stepTotal, 0.08) * 100}%` : "0%" }} />
+            </span>
+          ))}
+        </div>
       </div>
 
-      <div className="container wizard">
+      <div className="container wide wizard">
         <aside className="card-sm wizard-nav" aria-label="Sections">
-          <p className="xs subtle">Step {step + 1} of {STEP_COUNT} · {answered} of 28 answered</p>
-          <p style={{ fontWeight: 600, margin: "4px 0 12px" }}>Sections</p>
+          <p className="xs subtle">Step {step + 1} of {STEP_COUNT}</p>
+          <p style={{ fontWeight: 600, margin: "2px 0 12px" }}>{answered} of 28 questions answered</p>
           <ol>
-            {["Your idea", ...CRITERIA.map((c) => c.name)].map((label, i) => {
-              const done = isStepComplete(sub, i);
+            {[{ name: "Your idea", weight: 0 }, ...CRITERIA].map((c, i) => {
+              const done = isStepComplete(sub, i) && i !== step;
               return (
-                <li key={label}>
+                <li key={c.name}>
                   <button type="button" disabled={i > maxStep} aria-current={i === step ? "step" : undefined} onClick={() => goTo(i)}>
-                    <StepIcon done={done && i !== step} current={i === step} />
-                    {label}
+                    <span className={`step-badge${done ? " done" : i === step ? " current" : ""}`} aria-hidden="true">{done ? "✓" : i + 1}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>{c.name}</span>
+                    {c.weight > 0 && <span className="xs subtle" style={{ fontWeight: 500 }}>{c.weight}%</span>}
                     <span className="visually-hidden">{done ? " (complete)" : ""}</span>
                   </button>
                 </li>
@@ -154,11 +197,19 @@ export function Questionnaire() {
 
         <main className="wizard-main">
           <form
-            className="card"
+            className="card rise"
+            key={step}
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
               next();
+            }}
+            onKeyDown={(e) => {
+              const t = e.target as HTMLElement;
+              if (e.key === "Enter" && t instanceof HTMLInputElement && t.type === "radio") {
+                e.preventDefault();
+                next();
+              }
             }}
           >
             {criterion ? (
@@ -179,6 +230,7 @@ export function Questionnaire() {
                 <p className="eyebrow">Step 1 · Your idea</p>
                 <h1 ref={headingRef} tabIndex={-1}>What's your idea?</h1>
                 <p className="muted">Give it a name and describe it in one sentence.</p>
+                <ScoringNote>Your name and description label your report. They are never scored, so write them however you like.</ScoringNote>
                 <label className="field-label" htmlFor="idea-name">Idea name</label>
                 <input id="idea-name" className="input" maxLength={80} autoComplete="off" placeholder="e.g. ShiftSwap"
                   value={sub.name} onChange={(e) => setSub({ ...sub, name: e.target.value })} />
@@ -196,31 +248,104 @@ export function Questionnaire() {
               ) : (
                 <button type="button" className="btn btn-ghost" onClick={() => goTo(step - 1)}>Back</button>
               )}
-              <button type="submit" className="btn btn-primary">
+              {criterion && <span className="xs subtle key-tip">Tip: press A–{"ABCDE"[Math.max(...criterion.questions.map((q) => q.options.length)) - 1]} to answer, Enter for next</span>}
+              <button type="submit" className="btn btn-primary btn-glow-soft">
                 {isLast ? "See my report" : `Next: ${CRITERIA[step]!.name}`}
               </button>
             </div>
           </form>
         </main>
+
+        <LivePanel sub={sub} criterion={criterion} />
       </div>
     </>
   );
 }
 
-function StepIcon({ done, current }: { done: boolean; current: boolean }) {
-  if (done) {
-    return (
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <circle cx="9" cy="9" r="9" fill="#0AAC23" />
-        <path d="M5 9.5l2.5 2.5L13 6.5" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" />
-      </svg>
-    );
-  }
+function SavedIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-      <circle cx="9" cy="9" r="8" fill="none" stroke={current ? "#3F4FD8" : "#C2C6D0"} strokeWidth="2" />
-      {current && <circle cx="9" cy="9" r="3.5" fill="#3F4FD8" />}
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{ verticalAlign: "-2px" }}>
+      <circle cx="7" cy="7" r="7" fill="#0AAC23" />
+      <path d="M4 7.3l2 2 4-4.3" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />
     </svg>
+  );
+}
+
+function ScoringNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="scoring-note">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }}>
+        <circle cx="10" cy="10" r="10" fill="#3F4FD8" />
+        <rect x="9" y="8.5" width="2" height="6" rx="1" fill="#fff" />
+        <circle cx="10" cy="6" r="1.2" fill="#fff" />
+      </svg>
+      <span>{children}</span>
+    </div>
+  );
+}
+
+function LivePanel({ sub, criterion }: { sub: Submission; criterion: Criterion | null }) {
+  const est = liveEstimate(sub.answers);
+  const confidence = computeConfidence(sub);
+  const band = est.score !== null ? bandFor(est.score) : null;
+  const color = band ? BAND_COLOR[band.id] : null;
+  const section = criterion ? evaluate(sub).criteria.find((c) => c.id === criterion.id)! : null;
+
+  return (
+    <aside className="live-panel" aria-label="Live estimate">
+      <div className="live-card" aria-live="polite">
+        <p className="xs" style={{ color: "#A3A9C7" }}>Live estimate</p>
+        {est.score !== null && band && color ? (
+          <>
+            <p style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+              <span className="live-score">{est.score}</span>
+              <span style={{ color: "#A3A9C7" }}>/ 100</span>
+            </p>
+            <p className="verdict xs" style={{ background: color.tint, color: color.text, margin: "12px 0 0", padding: "6px 12px" }}>
+              <BandIcon band={band.id} size={14} /> {band.label}
+            </p>
+            <div className="gut-track" style={{ height: 8, marginTop: 16 }}><span style={{ width: `${est.score}%`, background: color.solid }} /></div>
+            {est.cap && <p className="xs" style={{ marginTop: 10, color: "#FBDCCB" }}>Capped at {est.cap.at}: {est.cap.reason.toLowerCase()}.</p>}
+            <p className="xs" style={{ marginTop: 12, color: "#A3A9C7", lineHeight: 1.5 }}>
+              Based on the {est.answered} of 28 questions answered so far. Your final score appears at the end.
+            </p>
+          </>
+        ) : (
+          <p style={{ marginTop: 8, color: "#C5CAE3" }}>Your estimate appears here as soon as you answer the first question.</p>
+        )}
+      </div>
+
+      {section && criterion && (
+        <div className="card-sm">
+          <p style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <strong>This section</strong>
+            <span style={{ fontFamily: "var(--display)", fontWeight: 700, fontSize: 22 }}>{Math.round(section.score)}</span>
+          </p>
+          <div className="bar-track" style={{ height: 8, marginTop: 10 }}>
+            <span className="bar-fill live-bar" style={{ width: `${section.score}%`, background: "var(--series)" }} />
+            <span className="threshold" style={{ left: "70%" }} />
+          </div>
+          <p className="xs subtle" style={{ marginTop: 6, textAlign: "right" }}>Target 70</p>
+          <p className="small muted" style={{ marginTop: 10 }}>
+            Adds <strong style={{ color: "var(--ink)" }}>{section.points.toFixed(1)}</strong> of {criterion.weight} points.{" "}
+            <strong style={{ color: "#B85414" }}>{section.missed.toFixed(1)}</strong> still available here.
+          </p>
+        </div>
+      )}
+
+      <div className="card-sm">
+        <p style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <strong>Report confidence</strong>
+          <strong>{confidence.pct}%</strong>
+        </p>
+        <div className="bar-track" style={{ height: 8, marginTop: 10 }}>
+          <span className="bar-fill live-bar" style={{ width: `${confidence.pct}%`, background: "var(--ev-4)" }} />
+        </div>
+        <p className="small muted" style={{ marginTop: 10 }}>
+          {confidence.level}. Sections without evidence count as assumptions; stronger proof raises it.
+        </p>
+      </div>
+    </aside>
   );
 }
 
@@ -235,36 +360,62 @@ interface StepProps {
 }
 
 function CriterionStep({ criterion: c, sub, missing, headingRef, onAnswer, onEvidence, onInput }: StepProps) {
-  const stepIndex = CRITERIA.indexOf(c) + 2;
   const numbers = NUMBER_FIELDS[c.id];
   return (
     <>
-      <p className="eyebrow">{c.name} · {c.weight}% of score</p>
+      <div className="step-head">
+        <p className="eyebrow">{c.name}</p>
+        <span className="weight-pill">{c.weight}% of your score</span>
+      </div>
       <h1 ref={headingRef} tabIndex={-1}>{c.prompt}</h1>
-      <p className="muted" style={{ marginBottom: 28 }}>
-        Pick the answer that's true today, not what you hope will be true.
+      <p className="muted" style={{ fontSize: 16 }}>
+        Pick the answer that's true today, not what you expect next month.
       </p>
+      <ScoringNote>
+        <strong>How this is scored:</strong> each choice is worth 0 to 4 points under a fixed rubric. Text you type, like
+        your pitch, is never scored; it only labels your report. <a href={href({ name: "methodology" })} target="_blank" rel="noreferrer" style={{ fontWeight: 600 }}>See the full rubric</a>
+      </ScoringNote>
 
-      {c.questions.map((q, qi) => (
-        <fieldset key={q.id} className={missing.has(q.id) ? "missing" : undefined}>
-          <legend>{stepIndex - 1}.{qi + 1} {q.text}</legend>
-          <div className="options">
-            {q.options.map((o, oi) => (
-              <label key={o.label} className="option">
-                <input type="radio" name={q.id} checked={sub.answers[q.id] === oi} onChange={() => onAnswer(q.id, oi)} />
-                <span>
-                  {o.label}
-                  {o.hint && <span className="option-hint">{o.hint}</span>}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
+      {c.questions.map((q, qi) => {
+        const sel = sub.answers[q.id];
+        const isAnswered = Number.isInteger(sel);
+        const best = isAnswered && q.options[sel!]?.score === MAX_OPTION_SCORE;
+        const long = q.options.some((o) => o.hint || o.label.length > 28);
+        return (
+          <fieldset key={q.id} className={missing.has(q.id) ? "missing" : undefined} data-question={q.id}>
+            <div className="q-meta">
+              <span>Question {qi + 1} of {c.questions.length}</span>
+              <span className={best ? "good-text" : isAnswered ? "q-answered" : undefined}>
+                {best ? "Strongest answer" : isAnswered ? "Answered" : "Not answered"}
+              </span>
+            </div>
+            <legend>{q.text}</legend>
+            {WHY_WE_ASK[q.id] && (
+              <details className="why">
+                <summary>Why we ask</summary>
+                <p>{WHY_WE_ASK[q.id]}</p>
+              </details>
+            )}
+            <div className={long ? "options" : "options options-grid"}>
+              {q.options.map((o, oi) => (
+                <label key={o.label} className="option">
+                  <input type="radio" name={q.id} value={oi} checked={sel === oi} onChange={() => onAnswer(q.id, oi)} />
+                  <span className="key" aria-hidden="true">{"ABCDE"[oi]}</span>
+                  <span>
+                    {o.label}
+                    {o.hint && <span className="option-hint">{o.hint}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        );
+      })}
 
       {numbers && (
         <div className="numbers">
           <p style={{ fontWeight: 600, fontSize: 15 }}>{numbers.title}</p>
+          <p className="xs subtle" style={{ marginTop: 2 }}>Not scored: these numbers feed your report's market and economics sections.</p>
           <div className="numbers-grid">
             {numbers.fields.map((f) => (
               <div key={f.key}>
@@ -280,12 +431,13 @@ function CriterionStep({ criterion: c, sub, missing, headingRef, onAnswer, onEvi
       )}
 
       <fieldset className={`evidence-box${missing.has("evidence") ? " missing" : ""}`} style={{ marginBottom: 0 }}>
-        <legend>What backs up your answers on this page?</legend>
-        <p className="xs subtle" style={{ marginTop: 6 }}>This doesn't change your score. It sets your report's confidence level.</p>
-        <div className="chips">
-          {EVIDENCE_LEVELS.map((e) => (
-            <label key={e.id} className="chip">
+        <legend>What backs up your answers in this section?</legend>
+        <p className="xs subtle" style={{ marginTop: 6 }}>From weakest to strongest proof. This doesn't change your score; it sets your report's confidence.</p>
+        <div className="evidence-scale">
+          {EVIDENCE_LEVELS.map((e, i) => (
+            <label key={e.id} className="ev-option">
               <input type="radio" name="evidence" checked={sub.evidence[c.id] === e.id} onChange={() => onEvidence(e.id)} />
+              <span className="ev-swatch" style={{ background: `var(--ev-${i + 1})` }} aria-hidden="true" />
               {e.label}
             </label>
           ))}

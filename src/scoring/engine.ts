@@ -402,3 +402,67 @@ export function evaluate(sub: Submission): Report {
     economics,
   };
 }
+
+export interface LiveEstimate {
+  /** Estimated score out of 100 from the questions answered so far, or null if none are answered. */
+  score: number | null;
+  /** Total weight (out of 100) of the criteria that have at least one answer. */
+  coveredWeight: number;
+  answered: number;
+  /** A red-flag cap that is lowering the estimate, if any. */
+  cap?: { at: number; reason: string };
+}
+
+/**
+ * A running estimate while the questionnaire is in progress: each criterion is scored on the
+ * questions answered so far, and the weights are re-balanced over the criteria started.
+ * Red-flag caps apply; the top-band gates only apply to the final report.
+ */
+export function liveEstimate(answers: Record<string, number>): LiveEstimate {
+  let weighted = 0;
+  let coveredWeight = 0;
+  let answered = 0;
+  let cap: LiveEstimate["cap"];
+  for (const c of CRITERIA) {
+    let sum = 0;
+    let n = 0;
+    for (const q of c.questions) {
+      const opt = chosenOption(q.id, answers);
+      if (!opt) continue;
+      n += 1;
+      sum += opt.score;
+      if (opt.cap && (!cap || opt.cap.at < cap.at)) cap = opt.cap;
+    }
+    if (n === 0) continue;
+    answered += n;
+    coveredWeight += c.weight;
+    weighted += (sum / (n * MAX_OPTION_SCORE)) * 100 * c.weight;
+  }
+  if (coveredWeight === 0) return { score: null, coveredWeight: 0, answered: 0 };
+  let score = Math.round(weighted / coveredWeight);
+  if (cap && score > cap.at) score = cap.at;
+  else cap = undefined;
+  return { score, coveredWeight, answered, cap };
+}
+
+/** The landing page's three-question gut check: option labels and their points (0–4). */
+export const GUT_CHECK = [
+  { id: "pain", text: "How painful is the problem?",
+    options: [["Mild", 0], ["Noticeable", 1], ["Costs time or money", 3], ["Urgent", 4]] },
+  { id: "evidence", text: "Best evidence people want it?",
+    options: [["A hunch", 0], ["Positive chats", 1], ["Waitlist", 2], ["Pre-orders", 3], ["Revenue", 4]] },
+  { id: "payer", text: "Who pays?",
+    options: [["Unclear", 0], ["Free users", 1], ["Consumers", 2], ["Businesses", 4]] },
+] as const satisfies readonly { id: string; text: string; options: readonly (readonly [string, number])[] }[];
+
+/**
+ * A rough preview from three answers (indexes into GUT_CHECK options). A mild problem or no
+ * clear payer caps it at 54, matching the full rubric's red flags.
+ */
+export function gutCheck(picks: readonly number[]): { score: number; capped: boolean; band: Band } {
+  const pts = GUT_CHECK.reduce((s, q, i) => s + (q.options[picks[i] ?? 0]?.[1] ?? 0), 0);
+  let score = Math.round((pts / (GUT_CHECK.length * MAX_OPTION_SCORE)) * 100);
+  const capped = picks[0] === 0 || picks[2] === 0;
+  if (capped) score = Math.min(score, 54);
+  return { score, capped, band: bandFor(score) };
+}
